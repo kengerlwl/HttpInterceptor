@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTTP Request Interceptor</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>HTTP 请求拦截器</h1>
+            <div class="toggle-container">
+                <label class="switch">
+                    <input type="checkbox" id="enableInterceptor" checked>
+                    <span class="slider"></span>
+                </label>
+                <span class="toggle-label">启用拦截</span>
+            </div>
+        </div>
+        <div class="requests-list" id="requestsList">
+            <div class="empty-state">
+                <p>等待请求...</p>
+            </div>
+        </div>
+
+        <div class="modal" id="editModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>编辑请求</h2>
+                    <button class="close-btn" id="closeModal">&times;</button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>URL</label>
+                        <input type="text" id="editUrl" class="form-input">
+                    </div>
+
+                    <div class="form-group">
+                        <label>方法</label>
+                        <select id="editMethod" class="form-input">
+                            <option>GET</option>
+                            <option>POST</option>
+                            <option>PUT</option>
+                            <option>DELETE</option>
+                            <option>PATCH</option>
+                            <option>HEAD</option>
+                            <option>OPTIONS</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Headers (JSON 格式)</label>
+                        <textarea id="editHeaders" class="form-textarea" rows="6"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Body</label>
+                        <textarea id="editBody" class="form-textarea" rows="6"></textarea>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button class="btn btn-cancel" id="cancelBtn">取消请求</button>
+                    <button class="btn btn-secondary" id="resetBtn">重置</button>
+                    <button class="btn btn-primary" id="sendBtn">发送请求</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

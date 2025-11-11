@@ -1,0 +1,201 @@
+// 这个脚本运行在页面的上下文中，可以拦截 fetch 和 XMLHttpRequest
+
+console.log('[HttpInterceptor] injected.js 已加载');
+
+(function() {
+  // 存储待处理的请求
+  const pendingRequests = new Map();
+  let requestId = 0;
+  
+  // 从 storage 读取拦截器状态（默认启用）
+  let interceptorEnabled = true;
+  
+  // 请求 content script 获取当前拦截器状态
+  window.postMessage({
+    type: 'GET_INTERCEPTOR_STATUS'
+  }, '*');
+
+  // 拦截 fetch
+  const originalFetch = window.fetch;
+  window.fetch = function(...args) {
+    if (!interceptorEnabled) {
+      return originalFetch.apply(window, args);
+    }
+
+    const currentRequestId = ++window.__httpInterceptorRequestId || (window.__httpInterceptorRequestId = 1);
+    
+    // 解析请求信息
+    const [resource, config] = args;
+    const url = typeof resource === 'string' ? resource : resource.url;
+    const method = (config?.method || 'GET').toUpperCase();
+    const headers = config?.headers || {};
+    const body = config?.body;
+
+    const requestInfo = {
+      id: currentRequestId,
+      url,
+      method,
+      headers,
+      body,
+      type: 'fetch',
+      timestamp: new Date().toISOString()
+    };
+
+    console.log('[HttpInterceptor] 拦截到 fetch 请求:', requestInfo);
+
+    // 发送请求到 content script
+    window.postMessage({
+      type: 'HTTP_REQUEST_INTERCEPTED',
+      payload: requestInfo
+    }, '*');
+
+    // 返回一个 Promise，等待用户确认修改
+    return new Promise((resolve, reject) => {
+      pendingRequests.set(currentRequestId, {
+        resolve,
+        reject,
+        originalArgs: args,
+        requestInfo,
+        type: 'fetch'
+      });
+
+      // 设置超时，如果用户没有修改，30秒后自动发送原始请求
+      setTimeout(() => {
+        if (pendingRequests.has(currentRequestId)) {
+          const { resolve, originalArgs } = pendingRequests.get(currentRequestId);
+          pendingRequests.delete(currentRequestId);
+          console.log('[HttpInterceptor] fetch 请求超时，自动发送原始请求');
+          resolve(originalFetch.apply(window, originalArgs));
+        }
+      }, 30000);
+    });
+  };
+
+  // 拦截 XMLHttpRequest
+  const originalOpen = XMLHttpRequest.prototype.open;
+  const originalSend = XMLHttpRequest.prototype.send;
+  const originalSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
+
+  XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+    this.__httpInterceptorMethod = method;
+    this.__httpInterceptorUrl = url;
+    this.__httpInterceptorHeaders = {};
+    this.__httpInterceptorEnabled = interceptorEnabled;
+    return originalOpen.apply(this, [method, url, ...rest]);
+  };
+
+  XMLHttpRequest.prototype.setRequestHeader = function(header, value) {
+    if (!this.__httpInterceptorHeaders) {
+      this.__httpInterceptorHeaders = {};
+    }
+    this.__httpInterceptorHeaders[header] = value;
+    return originalSetRequestHeader.apply(this, arguments);
+  };
+
+  XMLHttpRequest.prototype.send = function(body) {
+    // 如果拦截器未启用，直接发送原始请求
+    if (!this.__httpInterceptorEnabled) {
+      return originalSend.apply(this, [body]);
+    }
+
+    const currentRequestId = ++window.__httpInterceptorRequestId || (window.__httpInterceptorRequestId = 1);
+    
+    const requestInfo = {
+      id: currentRequestId,
+      url: this.__httpInterceptorUrl,
+      method: this.__httpInterceptorMethod || 'GET',
+      headers: this.__httpInterceptorHeaders || {},
+      body,
+      type: 'xhr',
+      timestamp: new Date().toISOString()
+    };
+
+    console.log('[HttpInterceptor] 拦截到 XHR 请求:', requestInfo);
+
+    // 发送请求到 content script
+    window.postMessage({
+      type: 'HTTP_REQUEST_INTERCEPTED',
+      payload: requestInfo
+    }, '*');
+
+    // 存储原始的 send 方法和 xhr 对象
+    const xhrRef = this;
+    pendingRequests.set(currentRequestId, {
+      xhr: xhrRef,
+      originalSend,
+      requestInfo,
+      headers: this.__httpInterceptorHeaders || {},
+      type: 'xhr'
+    });
+
+    // 设置超时，如果用户没有修改，30秒后自动发送原始请求
+    setTimeout(() => {
+      if (pendingRequests.has(currentRequestId)) {
+        const { xhr, originalSend } = pendingRequests.get(currentRequestId);
+        pendingRequests.delete(currentRequestId);
+        console.log('[HttpInterceptor] XHR 请求超时，自动发送原始请求');
+        originalSend.apply(xhr, [body]);
+      }
+    }, 30000);
+  };
+
+  // 监听来自 content script 的修改后的请求
+  window.addEventListener('message', function(event) {
+    if (event.source !== window) return;
+    
+    if (event.data.type === 'HTTP_REQUEST_MODIFIED') {
+      const { id, url, method, headers, body, action } = event.data.payload;
+      
+      console.log('[HttpInterceptor] 收到修改后的请求:', { id, action });
+
+      if (!pendingRequests.has(id)) {
+        console.log('[HttpInterceptor] 请求 ID 不存在:', id);
+        return;
+      }
+
+      const pending = pendingRequests.get(id);
+      pendingRequests.delete(id);
+
+      if (action === 'cancel') {
+        // 取消请求
+        console.log('[HttpInterceptor] 取消请求:', id);
+        if (pending.reject) {
+          pending.reject(new Error('Request cancelled by user'));
+        }
+        return;
+      }
+
+      if (pending.type === 'fetch') {
+        // 发送修改后的 fetch 请求
+        console.log('[HttpInterceptor] 发送修改后的 fetch 请求');
+        const newConfig = {
+          method,
+          headers,
+          body
+        };
+        if (!body) delete newConfig.body;
+        
+        pending.resolve(originalFetch(url, newConfig));
+      } else if (pending.type === 'xhr') {
+        // 发送修改后的 XMLHttpRequest
+        console.log('[HttpInterceptor] 发送修改后的 XHR 请求');
+        const xhr = pending.xhr;
+        
+        // 重新设置 headers
+        for (const [key, value] of Object.entries(headers)) {
+          originalSetRequestHeader.call(xhr, key, value);
+        }
+        
+        originalSend.apply(xhr, [body]);
+      }
+    }
+
+    // 监听启用/禁用拦截器的消息
+    if (event.data.type === 'TOGGLE_INTERCEPTOR') {
+      interceptorEnabled = event.data.enabled;
+      console.log('[HttpInterceptor] 拦截器已' + (interceptorEnabled ? '启用' : '禁用'));
+    }
+  });
+
+  console.log('[HttpInterceptor] 拦截器初始化完成');
+})();
