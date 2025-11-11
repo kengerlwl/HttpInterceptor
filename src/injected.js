@@ -7,8 +7,10 @@ console.log('[HttpInterceptor] injected.js 已加载');
   const pendingRequests = new Map();
   let requestId = 0;
   
-  // 从 storage 读取拦截器状态（默认启用）
-  let interceptorEnabled = true;
+  // 拦截器状态初始化为 false，等待从 storage 读取真实状态
+  // 这样可以避免在状态加载完成前错误地拦截请求
+  let interceptorEnabled = false;
+  let isInitialized = false;
   
   // 请求 content script 获取当前拦截器状态
   window.postMessage({
@@ -18,7 +20,9 @@ console.log('[HttpInterceptor] injected.js 已加载');
   // 拦截 fetch
   const originalFetch = window.fetch;
   window.fetch = function(...args) {
+    // 每次都检查最新的拦截器状态
     if (!interceptorEnabled) {
+      console.log('[HttpInterceptor] 拦截器已禁用，直接发送 fetch 请求');
       return originalFetch.apply(window, args);
     }
 
@@ -80,7 +84,6 @@ console.log('[HttpInterceptor] injected.js 已加载');
     this.__httpInterceptorMethod = method;
     this.__httpInterceptorUrl = url;
     this.__httpInterceptorHeaders = {};
-    this.__httpInterceptorEnabled = interceptorEnabled;
     return originalOpen.apply(this, [method, url, ...rest]);
   };
 
@@ -93,8 +96,9 @@ console.log('[HttpInterceptor] injected.js 已加载');
   };
 
   XMLHttpRequest.prototype.send = function(body) {
-    // 如果拦截器未启用，直接发送原始请求
-    if (!this.__httpInterceptorEnabled) {
+    // 每次都检查最新的拦截器状态，而不是使用 open 时保存的状态
+    if (!interceptorEnabled) {
+      console.log('[HttpInterceptor] 拦截器已禁用，直接发送 XHR 请求');
       return originalSend.apply(this, [body]);
     }
 
@@ -193,7 +197,8 @@ console.log('[HttpInterceptor] injected.js 已加载');
     // 监听启用/禁用拦截器的消息
     if (event.data.type === 'TOGGLE_INTERCEPTOR') {
       interceptorEnabled = event.data.enabled;
-      console.log('[HttpInterceptor] 拦截器已' + (interceptorEnabled ? '启用' : '禁用'));
+      isInitialized = true;
+      console.log('[HttpInterceptor] 拦截器状态已更新:', interceptorEnabled ? '启用' : '禁用', '(初始化:', isInitialized, ')');
     }
   });
 

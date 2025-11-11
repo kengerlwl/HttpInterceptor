@@ -1,0 +1,73 @@
+name: Release Chrome Extension
+on:
+  push:
+    tags:
+      - 'v*'  # 当推送 v* 标签时触发（如 v1.0.0）
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Get version from tag
+        id: get_version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+      
+      - name: Update manifest version
+        run: |
+          cd src
+          sed -i "s/\"version\": \".*\"/\"version\": \"${{ steps.get_version.outputs.VERSION }}\"/" manifest.json
+          cat manifest.json
+      
+      - name: Create extension package
+        run: |
+          cd src
+          zip -r ../http-request-interceptor-v${{ steps.get_version.outputs.VERSION }}.zip . -x "*.DS_Store"
+          cd ..
+          ls -lh *.zip
+      
+      - name: Create Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref }}
+          release_name: Release ${{ github.ref_name }}
+          body: |
+            ## HTTP Request Interceptor ${{ github.ref_name }}
+            
+            ### 安装方法
+            
+            1. 下载下面的 `http-request-interceptor-v${{ steps.get_version.outputs.VERSION }}.zip` 文件
+            2. 解压缩文件
+            3. 打开 Chrome 浏览器，访问 `chrome://extensions/`
+            4. 启用右上角的 **开发者模式**
+            5. 点击 **加载已解压的扩展程序**
+            6. 选择解压后的文件夹
+            
+            ### 功能特性
+            
+            - ✨ 拦截和修改 HTTP 请求
+            - 🔧 支持修改 URL、方法、Headers、Body
+            - ✅ 实时请求列表显示
+            - 🎨 美观的用户界面
+            
+            ### 更新内容
+            
+            请查看 [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
+          draft: false
+          prerelease: false
+      
+      - name: Upload Release Asset
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: ./http-request-interceptor-v${{ steps.get_version.outputs.VERSION }}.zip
+          asset_name: http-request-interceptor-v${{ steps.get_version.outputs.VERSION }}.zip
+          asset_content_type: application/zip

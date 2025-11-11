@@ -48,8 +48,10 @@ window.addEventListener('message', function(event) {
   if (event.data.type && event.data.type === 'GET_INTERCEPTOR_STATUS') {
     // injected.js 请求获取拦截器状态
     chrome.storage.local.get(['interceptorEnabled'], (result) => {
-      const enabled = result.interceptorEnabled !== false;
-      console.log('[HttpInterceptor] 返回拦截器状态:', enabled);
+      // 如果 storage 中没有值，默认为 false（不拦截）
+      // 只有明确设置为 true 时才启用拦截
+      const enabled = result.interceptorEnabled === true;
+      console.log('[HttpInterceptor] 返回拦截器状态:', enabled, '(storage 值:', result.interceptorEnabled, ')');
       window.postMessage({
         type: 'TOGGLE_INTERCEPTOR',
         enabled: enabled
