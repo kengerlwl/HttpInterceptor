@@ -5,7 +5,6 @@
   "description": "拦截和修改 HTTP 请求，方便前端调试",
   "permissions": [
     "tabs",
-    "scripting",
     "storage"
   ],
   "host_permissions": [
