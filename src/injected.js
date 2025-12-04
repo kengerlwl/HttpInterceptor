@@ -12,6 +12,9 @@ console.log('[HttpInterceptor] injected.js 已加载');
   let interceptorEnabled = false;
   let isInitialized = false;
   
+  // 超时时间（毫秒），默认 60 秒
+  let requestTimeoutMs = 60000;
+  
   // 请求 content script 获取当前拦截器状态
   window.postMessage({
     type: 'GET_INTERCEPTOR_STATUS'
@@ -63,15 +66,15 @@ console.log('[HttpInterceptor] injected.js 已加载');
         type: 'fetch'
       });
 
-      // 设置超时，如果用户没有修改，30秒后自动发送原始请求
+      // 设置超时，如果用户没有修改，则自动发送原始请求
       setTimeout(() => {
         if (pendingRequests.has(currentRequestId)) {
           const { resolve, originalArgs } = pendingRequests.get(currentRequestId);
           pendingRequests.delete(currentRequestId);
-          console.log('[HttpInterceptor] fetch 请求超时，自动发送原始请求');
+          console.log('[HttpInterceptor] fetch 请求超时 (' + (requestTimeoutMs / 1000) + '秒)，自动发送原始请求');
           resolve(originalFetch.apply(window, originalArgs));
         }
-      }, 30000);
+      }, requestTimeoutMs);
     });
   };
 
@@ -132,15 +135,15 @@ console.log('[HttpInterceptor] injected.js 已加载');
       type: 'xhr'
     });
 
-    // 设置超时，如果用户没有修改，30秒后自动发送原始请求
+    // 设置超时，如果用户没有修改，则自动发送原始请求
     setTimeout(() => {
       if (pendingRequests.has(currentRequestId)) {
         const { xhr, originalSend } = pendingRequests.get(currentRequestId);
         pendingRequests.delete(currentRequestId);
-        console.log('[HttpInterceptor] XHR 请求超时，自动发送原始请求');
+        console.log('[HttpInterceptor] XHR 请求超时 (' + (requestTimeoutMs / 1000) + '秒)，自动发送原始请求');
         originalSend.apply(xhr, [body]);
       }
-    }, 30000);
+    }, requestTimeoutMs);
   };
 
   // 监听来自 content script 的修改后的请求
@@ -199,6 +202,15 @@ console.log('[HttpInterceptor] injected.js 已加载');
       interceptorEnabled = event.data.enabled;
       isInitialized = true;
       console.log('[HttpInterceptor] 拦截器状态已更新:', interceptorEnabled ? '启用' : '禁用', '(初始化:', isInitialized, ')');
+    }
+
+    // 监听超时设置更新的消息
+    if (event.data.type === 'UPDATE_TIMEOUT') {
+      const newTimeout = event.data.timeout;
+      if (typeof newTimeout === 'number' && newTimeout > 0) {
+        requestTimeoutMs = newTimeout * 1000; // 转换为毫秒
+        console.log('[HttpInterceptor] 超时设置已更新:', newTimeout, '秒 (' + requestTimeoutMs + '毫秒)');
+      }
     }
   });
 
