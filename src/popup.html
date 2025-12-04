@@ -19,6 +19,33 @@
                     </label>
                     <span class="toggle-label">启用拦截</span>
                 </div>
+                <button class="btn-settings" id="settingsBtn">⚙️ 设置</button>
+            </div>
+        </div>
+
+        <!-- 设置面板 -->
+        <div class="modal" id="settingsModal">
+            <div class="modal-content settings-modal">
+                <div class="modal-header">
+                    <h2>拦截器设置</h2>
+                    <button class="close-btn" id="closeSettingsModal">&times;</button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="timeoutInput">自动超时时间 (秒)</label>
+                        <div class="timeout-input-group">
+                            <input type="number" id="timeoutInput" class="form-input" min="5" max="300" value="60">
+                            <span class="timeout-hint">范围: 5-300 秒</span>
+                        </div>
+                        <p class="form-hint">当拦截的请求在指定时间内未被处理时，将自动发送原始请求</p>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" id="resetSettingsBtn">恢复默认</button>
+                    <button class="btn btn-primary" id="saveSettingsBtn">保存设置</button>
+                </div>
             </div>
         </div>
         <div class="requests-list" id="requestsList">
