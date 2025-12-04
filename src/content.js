@@ -81,5 +81,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }, '*');
   }
   
+  if (request.type === 'UPDATE_TIMEOUT') {
+    // 将超时设置转发给 injected.js
+    console.log('[HttpInterceptor] 转发超时设置到 injected.js:', request.timeout, '秒');
+    window.postMessage({
+      type: 'UPDATE_TIMEOUT',
+      timeout: request.timeout
+    }, '*');
+  }
+  
   sendResponse({ success: true });
 });

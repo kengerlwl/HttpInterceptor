@@ -1,6 +1,7 @@
 // Popup 脚本 - 管理 UI 和用户交互
 let currentEditingRequest = null;
 let interceptorEnabled = true;
+let requestTimeout = 60; // 默认超时时间（秒）
 const interceptedRequests = new Map();
 
 // DOM 元素
@@ -13,15 +14,29 @@ const sendBtn = document.getElementById('sendBtn');
 const enableInterceptor = document.getElementById('enableInterceptor');
 const approveAllBtn = document.getElementById('approveAllBtn');
 
+// 设置面板 DOM 元素
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsModal = document.getElementById('settingsModal');
+const closeSettingsModalBtn = document.getElementById('closeSettingsModal');
+const timeoutInput = document.getElementById('timeoutInput');
+const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+const resetSettingsBtn = document.getElementById('resetSettingsBtn');
+
 // 初始化
 document.addEventListener('DOMContentLoaded', () => {
-    // 从 storage 读取拦截器状态
-    chrome.storage.local.get(['interceptorEnabled'], (result) => {
+    // 从 storage 读取拦截器状态和超时设置
+    chrome.storage.local.get(['interceptorEnabled', 'requestTimeout'], (result) => {
         // 如果 storage 中没有值，默认为 false（不拦截）
         // 只有明确设置为 true 时才启用拦截
         interceptorEnabled = result.interceptorEnabled === true;
         enableInterceptor.checked = interceptorEnabled;
+        
+        // 读取超时设置，默认为 60 秒
+        requestTimeout = result.requestTimeout || 60;
+        timeoutInput.value = requestTimeout;
+        
         console.log('[HttpInterceptor] popup 初始化，拦截器状态:', interceptorEnabled, '(storage 值:', result.interceptorEnabled, ')');
+        console.log('[HttpInterceptor] popup 初始化，超时时间:', requestTimeout, '秒');
     });
 
     // 获取待处理的请求
@@ -368,5 +383,85 @@ approveAllBtn.addEventListener('click', () => {
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         closeEditModal();
+        closeSettingsModal();
+    }
+});
+
+// 设置面板事件处理
+function openSettingsModal() {
+    timeoutInput.value = requestTimeout;
+    settingsModal.classList.add('show');
+}
+
+function closeSettingsModal() {
+    settingsModal.classList.remove('show');
+}
+
+function saveSettings() {
+    const newTimeout = parseInt(timeoutInput.value, 10);
+    
+    // 验证输入
+    if (isNaN(newTimeout) || newTimeout < 5 || newTimeout > 300) {
+        showMessage('超时时间必须在 5-300 秒之间', 'error');
+        return;
+    }
+    
+    requestTimeout = newTimeout;
+    
+    // 保存到 storage
+    chrome.storage.local.set({ requestTimeout: newTimeout }, () => {
+        console.log('[HttpInterceptor] 超时设置已保存:', newTimeout, '秒');
+        showMessage('设置已保存', 'success');
+        closeSettingsModal();
+        
+        // 通知所有标签页更新超时设置
+        chrome.tabs.query({}, (tabs) => {
+            tabs.forEach(tab => {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: 'UPDATE_TIMEOUT',
+                    timeout: newTimeout
+                }, (response) => {
+                    if (chrome.runtime.lastError) {
+                        // 忽略错误，某些标签页可能没有 content script
+                    }
+                });
+            });
+        });
+    });
+}
+
+function resetSettings() {
+    requestTimeout = 60;
+    timeoutInput.value = 60;
+    chrome.storage.local.set({ requestTimeout: 60 }, () => {
+        console.log('[HttpInterceptor] 超时设置已恢复默认值: 60 秒');
+        showMessage('已恢复默认设置', 'success');
+        
+        // 通知所有标签页更新超时设置
+        chrome.tabs.query({}, (tabs) => {
+            tabs.forEach(tab => {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: 'UPDATE_TIMEOUT',
+                    timeout: 60
+                }, (response) => {
+                    if (chrome.runtime.lastError) {
+                        // 忽略错误，某些标签页可能没有 content script
+                    }
+                });
+            });
+        });
+    });
+}
+
+// 设置面板按钮事件
+settingsBtn.addEventListener('click', openSettingsModal);
+closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+saveSettingsBtn.addEventListener('click', saveSettings);
+resetSettingsBtn.addEventListener('click', resetSettings);
+
+// 点击设置模态框外部关闭
+settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) {
+        closeSettingsModal();
     }
 });
