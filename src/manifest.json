@@ -1,10 +1,9 @@
 {
   "manifest_version": 3,
   "name": "HTTP Request Interceptor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "拦截和修改 HTTP 请求，方便前端调试",
   "permissions": [
-    "tabs",
     "storage"
   ],
   "host_permissions": [
